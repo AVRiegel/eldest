@@ -111,7 +111,7 @@ elif X_RICD:
 #
 # TLDR:
 # In this framework, it is reasonable to define and compute (quantities to the left are sums of quantities to the right):
-# - Nuclear wavepacket for each elec state [Chi_res(R,t)] and each vibrational state [{c_res,n(t) chi_res,n(R)}]
+# - Nuclear wavepacket for each elec state [Chi_res(R,t)] and each vibrational state [{c_res,n(t) chi_res,n(R)}]; sum of moduli squared [sum_res |Chi_res(R,t)|^2] in lieu of true total nuclear wavepacket
 # - Population for the total resonance state [P(t)], each elec state [P_res(t)] and each vibrational state [p_res,n(t)]
 # - Distance expectation value only for the total resonance state [<R(t)> via the different <Chi_res(t)|R|Chi_res(t)>]
 #
@@ -134,22 +134,22 @@ elif X_RICD:
 # ( It does not matter whether the total resonance state or the total state including final states is used, due to <res|E'> = 0. )
 #
 # Total ***population*** of resonance state: P(t) := <Psi(t)|Psi(t)> = sum_res <Chi_res(t)|Chi_res(t)> =: sum_res P_res(t)
-# with the combined population for each elec state, P_res(t) := <Chi_res(t)|Chi_res(t)> = sum_n |c_res,n(t)|**2 =: sum_n p_res,n(t) ,
-# and the population for each vibrational state, p_res,n(t) := |c_res,n(t)|**2 ,
+# with the combined population for each elec state, P_res(t) := <Chi_res(t)|Chi_res(t)> = sum_n |c_res,n(t)|^2 =: sum_n p_res,n(t) ,
+# and the population for each vibrational state, p_res,n(t) := |c_res,n(t)|^2 ,
 # so P(t) = sum_res sum_n p_res,n(t)   due to orthogonality.
 #
 # Total ***R expectation value*** of resonance state <R(t)> := <Psi(t)|R|Psi(t)> / <Psi(t)|Psi(t)> = <Psi(t)|R|Psi(t)> / P(t)
 # ( can be readily generalized for any purely nuclear operator O(R) ).
 # Elec orthogonality yields <R(t)> = sum_res <Chi_res(t)|R|Chi_res(t)> / P(t) =: sum_res <<R(t)>>_res / P(t)
 # ( notation <<x>> to indicate that it is not a real expectation value, because the population denominator is missing )
-# with <<R(t)>>_res := <Chi_res(t)|R|Chi_res(t)> = int dR R |Chi_res(R,t)|**2.
+# with <<R(t)>>_res := <Chi_res(t)|R|Chi_res(t)> = int dR R |Chi_res(R,t)|^2.
 # ( Note that in general <<R(t)>>_res != sum_n p_res,n(t) <<R>>_res,n ,
 # because in general <chi_res,n|R|chi_res,n'> != delta_{n,n'} <chi_res,n|R|chi_res,n> =: delta_{n,n'} <<R>>_res,n. )
 #
 ##########
 
 
-psi_list = []           # Will store the combined wavepacket Chi_res(R,t) for each electronic resonance state
+Chisq_list = []         # Will store the absolute squared of the combined wavepacket, |Chi_res(R,t)|^2, for each electronic resonance state
 pop_list = []           # Will store the combined population P_res(t) for each electronic resonance state
 pseudoexpect_list = []  # Will store the pseudo-expectation values <<R(t)>>_res := <Chi_res(t)|R|Chi_res(t)> for each elec res state
 
@@ -200,7 +200,6 @@ for res in range(N_res):
             aata[N_lambda*step_width + x][3] = sum(aata[n*step_width + x][3] for n in range(N_lambda))  # R, t, n, {c_res,n(t) chi_res,n(R)} and Chi_res(R,t) = sum_n {c_res,n(t) chi_res,n(R)}
 
     # Write out the array
-    psi_list.append(aata[-step_width:])  # psi_list[res] = DataFrame(R, t, 'n' = -1, Chi_res(R,t))
     pata = abs(aata[:,3])**2             # |c_res,n(t) chi_res,n(R)|^2 and |Chi_res(R,t)|^2
     oata = np.column_stack((aata[:,:3].astype(float), pata))  # R, t, n, |c_res,n(t) chi_res,n(R)|^2 and |Chi_res(R,t)|^2
     np.savetxt(outfile, oata, delimiter='   ', fmt=['%10.7f', '% .7e', '% i', '% .15e'])
@@ -211,12 +210,13 @@ for res in range(N_res):
     # Extract combined wavepacket for the elec res state, restructure the file for pm3d and calc population & R expectation value
     outfile_pm3d=f'pm3d_{outfile}'
     eata = oata[-step_width:]       # R, t, 'n' = -1, |Chi_res(R,t)|^2
+    Chisq_list.append(eata)  # Chisq_list[res] = R, t, 'n' = -1, |Chi_res(R,t)|^2
     np.savetxt(outfile_pm3d, eata, delimiter='   ', fmt=['%10.7f', '% .7e', '% i', '% .15e'])
     subprocess.call(['sed', '-i', f'/^[[:space:]]*{R_high:.7f}/G', outfile_pm3d])
 
     # Sub-populations p_res,n(t)
     z = mata[2].to_numpy()
-    mata[3] = z.real**2 + z.imag**2     # n, t, c_res,n(t), p_res,n(t) = |c_res,n(t)|**2
+    mata[3] = z.real**2 + z.imag**2     # n, t, c_res,n(t), p_res,n(t) = |c_res,n(t)|^2
     if args.lambda_indiv:
         for n in range(N_lambda):
             popfile_sub=f'pop_{n}_{infile}'
@@ -258,43 +258,43 @@ for res in range(N_res):
 ##########
 
 # For the total resonance state |Psi(t)> = sum_res^{N_res} |res> |Chi_res(t)>
-    pop_total = pd.DataFrame({
-        0: pop_list[0][0],
-        1: sum(pop[1] for pop in pop_list) })      # t, P(t) = sum_res P_res(t)
+pop_total = pd.DataFrame({
+    0: pop_list[0][0],
+    1: sum(pop[1] for pop in pop_list) })      # t, P(t) = sum_res P_res(t)
 
-    expect_total = pd.DataFrame({
-        0: pseudoexpect_list[0][0],
-        1: sum(expect[1] for expect in pseudoexpect_list) / pop_total[1] })   # t, <R(t)> = sum_res <Chi_res(t)|R|Chi_res(t)> / P(t)
-    np.savetxt('expect-R_wp_res_total.dat', expect_total, delimiter='   ', fmt=['% .7e', '% .15e'])
+expect_total = pd.DataFrame({
+    0: pseudoexpect_list[0][0],
+    1: sum(expect[1] for expect in pseudoexpect_list) / pop_total[1] })   # t, <R(t)> = sum_res <Chi_res(t)|R|Chi_res(t)> / P(t)
+np.savetxt('expect-R_wp_res_total.dat', expect_total, delimiter='   ', fmt=['% .7e', '% .15e'])
 
 if N_res > 1:
     np.savetxt('pop_wp_res_total.dat', pop_total, delimiter='   ', fmt=['% .7e', '% .15e'])
 
-#    Psi = np.sum([psi[:,3] for psi in psi_list], axis=0)
-#    oata_total = np.column_stack((psi_list[0][:,:3].astype(float), abs(Psi)**2))    # R, t, 'n' = 1, |Psi(R,t)|^2
-#    np.savetxt('wf_wp_res_total.dat', oata_total, delimiter='   ', fmt=['%10.7f', '% .7e', '% i', '% .15e'])
-#    with open('pm3d_wf_wp_res_total.dat','w') as pmout:
-#        subprocess.call(['sed', f'/^[[:space:]]*{R_high:.7f}/G', 'wf_wp_res_total.dat'], stdout=pmout)
+    Chisq_total = np.copy(Chisq_list[0])
+    Chisq_total[:,3] = sum(Chisq[:,3] for Chisq in Chisq_list)   # R, t, 'n' = -1, sum_res |Chi_res(R,t)|^2
+    np.savetxt('wf_wp_res_total.dat', Chisq_total, delimiter='   ', fmt=['%10.7f', '% .7e', '% i', '% .15e'])
+    with open('pm3d_wf_wp_res_total.dat','w') as pmout:
+        subprocess.call(['sed', f'/^[[:space:]]*{R_high:.7f}/G', 'wf_wp_res_total.dat'], stdout=pmout)
 
-#    g = gnuplot.Gnuplot()
-#    g.set(terminal = "postscript enhanced color size 30cm,15cm font 'Helvetica,26' lw 4",
-#        output = "'gp_wf_wp_res_total.eps'",
-#        bmargin = "0.5",
-#        lmargin = "5.0",
-#        rmargin = "-5.0",
-#        cbtics = "font ',20'",
-#        xlabel = "'R (a.u.)'",
-#        ylabel = "'t (fs)'",
-#        zlabel = "'P (a.u.)'",
-#        xrange = f"[{R_low}:{R_high}]",
-#        yrange = f"[{t_low}:{t_high}]",
-#        key = None,
-#        view = "map",
-#        size = "ratio 0.5 0.8,1")
-#    g.splot("'pm3d_wf_wp_res_total.dat' u 1:(1e15*$2):4 w pm3d")
-#
-#    infile_list.append('wp_res_total.dat')
+    g = gnuplot.Gnuplot()
+    g.set(terminal = "postscript enhanced color size 30cm,15cm font 'Helvetica,26' lw 4",
+        output = "'gp_wf_wp_res_total.eps'",
+        bmargin = "0.5",
+        lmargin = "5.0",
+        rmargin = "-5.0",
+        cbtics = "font ',20'",
+        xlabel = "'R (a.u.)'",
+        ylabel = "'t (fs)'",
+        zlabel = "'P (a.u.)'",
+        xrange = f"[{R_low}:{R_high}]",
+        yrange = f"[{t_low}:{t_high}]",
+        key = None,
+        view = "map",
+        size = "ratio 0.5 0.8,1")
+    g.splot("'pm3d_wf_wp_res_total.dat' u 1:(1e15*$2):4 w pm3d")
 
-print('### Manually perform the following command: ###\n for f in {}; do ps2pdf "gp_wf_"$f".eps" "gp_uncropped_"$f".pdf"; pdfcrop "gp_uncropped_"$f".pdf" "wavefunction_"$f"_combined.pdf" >/dev/null || continue; rm "gp_wf_"$f".eps" "gp_uncropped_"$f".pdf"; done\n ######'.format(
+    infile_list.append('wp_res_total.dat')
+
+print('### Manually perform the following command: ###\nfor f in {}; do ps2pdf "gp_wf_"$f".eps" "gp_uncropped_"$f".pdf"; pdfcrop "gp_uncropped_"$f".pdf" "wavefunction_"$f"_combined.pdf" >/dev/null || continue; rm "gp_wf_"$f".eps" "gp_uncropped_"$f".pdf"; done\n######'.format(
     ' '.join(f"'{file.rpartition('.')[0]}'" for file in infile_list)
 ))
