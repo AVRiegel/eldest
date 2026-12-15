@@ -217,7 +217,8 @@ for res in range(N_res):
     # Sub-populations p_res,n(t)
     z = mata[2].to_numpy()
     mata[3] = z.real**2 + z.imag**2     # n, t, c_res,n(t), p_res,n(t) = |c_res,n(t)|^2
-    if args.lambda_indiv:
+    if args.lambda_indiv.strip().lower() in ['true', '1', 't', 'y', 'yes']:
+        print('args.lambda_indiv =', type(args.lambda_indiv))
         for n in range(N_lambda):
             popfile_sub=f'pop_{n}_{infile}'
             np.savetxt(popfile_sub, mata.iloc[n*N_t:(n+1)*N_t, [1,3]], delimiter='   ', fmt=['% .7e', '% .15e'])
@@ -265,7 +266,7 @@ pop_total = pd.DataFrame({
 expect_total = pd.DataFrame({
     0: pseudoexpect_list[0][0],
     1: sum(expect[1] for expect in pseudoexpect_list) / pop_total[1] })   # t, <R(t)> = sum_res <Chi_res(t)|R|Chi_res(t)> / P(t)
-np.savetxt('expect-R_wp_res_total.dat', expect_total, delimiter='   ', fmt=['% .7e', '% .15e'])
+np.savetxt('expect-R_wp_res_total.dat', expect_total.iloc[1:], delimiter='   ', fmt=['% .7e', '% .15e'])    # skip first line bc nan entry
 
 if N_res > 1:
     np.savetxt('pop_wp_res_total.dat', pop_total, delimiter='   ', fmt=['% .7e', '% .15e'])
